@@ -1,0 +1,454 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>贪吃蛇</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #0b0f17;
+        --panel: #0f1626;
+        --text: #e6edf3;
+        --muted: #9aa4b2;
+        --accent: #6ee7b7;
+        --danger: #fb7185;
+        --border: rgba(255, 255, 255, 0.08);
+      }
+      html,
+      body {
+        height: 100%;
+      }
+      body {
+        margin: 0;
+        background: radial-gradient(1200px 800px at 20% 10%, rgba(110, 231, 183, 0.12), transparent 55%),
+          radial-gradient(1000px 700px at 90% 10%, rgba(251, 113, 133, 0.12), transparent 50%),
+          var(--bg);
+        color: var(--text);
+        font-family: ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji",
+          "Segoe UI Emoji";
+        display: grid;
+        place-items: center;
+      }
+      .wrap {
+        width: min(900px, calc(100vw - 28px));
+        display: grid;
+        gap: 14px;
+        grid-template-columns: 1fr;
+      }
+      header {
+        display: flex;
+        align-items: baseline;
+        justify-content: space-between;
+        gap: 12px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 18px;
+        font-weight: 650;
+        letter-spacing: 0.2px;
+      }
+      .meta {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+        color: var(--muted);
+        font-size: 13px;
+      }
+      .meta b {
+        color: var(--text);
+        font-weight: 650;
+      }
+      main {
+        display: grid;
+        gap: 14px;
+        grid-template-columns: 1fr;
+      }
+      .panel {
+        background: linear-gradient(180deg, rgba(255, 255, 255, 0.04), transparent 40%), var(--panel);
+        border: 1px solid var(--border);
+        border-radius: 14px;
+        overflow: hidden;
+      }
+      .game {
+        display: grid;
+        place-items: center;
+        padding: 14px;
+      }
+      canvas {
+        width: min(520px, calc(100vw - 56px));
+        aspect-ratio: 1 / 1;
+        height: auto;
+        border-radius: 12px;
+        background: #05070c;
+        image-rendering: pixelated;
+      }
+      .bar {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 10px;
+        padding: 12px 14px;
+        border-top: 1px solid var(--border);
+      }
+      .btns {
+        display: flex;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+      button {
+        appearance: none;
+        border: 1px solid var(--border);
+        background: rgba(255, 255, 255, 0.05);
+        color: var(--text);
+        padding: 8px 10px;
+        border-radius: 10px;
+        cursor: pointer;
+        font-size: 13px;
+      }
+      button:hover {
+        background: rgba(255, 255, 255, 0.08);
+      }
+      button:active {
+        transform: translateY(1px);
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.55;
+        padding: 12px 14px;
+      }
+      .hint kbd {
+        font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace;
+        font-size: 12px;
+        border: 1px solid var(--border);
+        padding: 2px 6px;
+        border-radius: 8px;
+        color: var(--text);
+        background: rgba(255, 255, 255, 0.06);
+      }
+      .status {
+        font-size: 13px;
+        color: var(--muted);
+      }
+      .status strong {
+        color: var(--text);
+        font-weight: 650;
+      }
+      .status .danger {
+        color: var(--danger);
+      }
+      @media (min-width: 860px) {
+        main {
+          grid-template-columns: 1fr 320px;
+          align-items: start;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="wrap">
+      <header>
+        <h1>贪吃蛇</h1>
+        <div class="meta">
+          <span>分数：<b id="score">0</b></span>
+          <span>最高：<b id="best">0</b></span>
+          <span class="status" id="status">状态：<strong>进行中</strong></span>
+        </div>
+      </header>
+      <main>
+        <section class="panel">
+          <div class="game">
+            <canvas id="game" width="520" height="520" aria-label="贪吃蛇游戏画布" role="img"></canvas>
+          </div>
+          <div class="bar">
+            <div class="btns">
+              <button id="btn-restart" type="button">重新开始 (R)</button>
+              <button id="btn-pause" type="button">暂停/继续 (Space)</button>
+            </div>
+            <div class="status" id="speed">速度：<strong>1.0x</strong></div>
+          </div>
+        </section>
+        <section class="panel">
+          <div class="hint">
+            <div>操作：</div>
+            <div><kbd>↑</kbd><kbd>↓</kbd><kbd>←</kbd><kbd>→</kbd> 或 <kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd></div>
+            <div>暂停：<kbd>Space</kbd>；重开：<kbd>R</kbd></div>
+            <div style="margin-top: 10px">规则：撞墙或撞到自己即失败，吃到红色食物得分并加速。</div>
+          </div>
+        </section>
+      </main>
+    </div>
+
+    <script>
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+      const scoreEl = document.getElementById("score");
+      const bestEl = document.getElementById("best");
+      const statusEl = document.getElementById("status");
+      const speedEl = document.getElementById("speed");
+      const btnRestart = document.getElementById("btn-restart");
+      const btnPause = document.getElementById("btn-pause");
+
+      const grid = 26;
+      const tileSize = Math.floor(canvas.width / grid);
+      const boardSize = tileSize * grid;
+      canvas.width = boardSize;
+      canvas.height = boardSize;
+
+      const COLORS = {
+        bg: "#05070c",
+        border: "rgba(255,255,255,0.07)",
+        snake: "#6ee7b7",
+        head: "#34d399",
+        food: "#fb7185",
+        text: "rgba(230,237,243,0.9)",
+        shadow: "rgba(0,0,0,0.4)",
+      };
+
+      const storageKey = "the-snake-best-score";
+      const loadBest = () => {
+        try {
+          const raw = localStorage.getItem(storageKey);
+          const value = raw == null ? 0 : Number(raw);
+          return Number.isFinite(value) ? value : 0;
+        } catch {
+          return 0;
+        }
+      };
+      const saveBest = (value) => {
+        try {
+          localStorage.setItem(storageKey, String(value));
+        } catch {}
+      };
+
+      const randInt = (n) => Math.floor(Math.random() * n);
+      const sameCell = (a, b) => a.x === b.x && a.y === b.y;
+
+      const state = {
+        snake: [],
+        dir: { x: 1, y: 0 },
+        nextDir: { x: 1, y: 0 },
+        food: { x: 0, y: 0 },
+        score: 0,
+        best: loadBest(),
+        paused: false,
+        gameOver: false,
+        lastStepAt: 0,
+      };
+
+      bestEl.textContent = String(state.best);
+
+      const baseStepMs = 120;
+      const stepMs = () => {
+        const ms = baseStepMs - Math.min(60, state.score * 2);
+        return Math.max(45, ms);
+      };
+      const speedMultiplier = () => Number((baseStepMs / stepMs()).toFixed(2));
+
+      const setStatus = (kind) => {
+        if (kind === "gameover") {
+          statusEl.innerHTML = '状态：<strong class="danger">失败</strong>';
+          return;
+        }
+        if (kind === "paused") {
+          statusEl.innerHTML = "状态：<strong>暂停</strong>";
+          return;
+        }
+        statusEl.innerHTML = "状态：<strong>进行中</strong>";
+      };
+
+      const placeFood = () => {
+        let candidate = { x: randInt(grid), y: randInt(grid) };
+        for (let guard = 0; guard < 2000; guard++) {
+          if (!state.snake.some((s) => sameCell(s, candidate))) {
+            state.food = candidate;
+            return;
+          }
+          candidate = { x: randInt(grid), y: randInt(grid) };
+        }
+        state.food = candidate;
+      };
+
+      const reset = () => {
+        state.snake = [
+          { x: Math.floor(grid / 2), y: Math.floor(grid / 2) },
+          { x: Math.floor(grid / 2) - 1, y: Math.floor(grid / 2) },
+          { x: Math.floor(grid / 2) - 2, y: Math.floor(grid / 2) },
+        ];
+        state.dir = { x: 1, y: 0 };
+        state.nextDir = { x: 1, y: 0 };
+        state.score = 0;
+        state.paused = false;
+        state.gameOver = false;
+        state.lastStepAt = 0;
+        placeFood();
+        scoreEl.textContent = "0";
+        speedEl.innerHTML = `速度：<strong>${speedMultiplier()}x</strong>`;
+        setStatus("running");
+        draw();
+      };
+
+      const trySetDirection = (next) => {
+        if (state.gameOver) return;
+        const cur = state.dir;
+        if (cur.x + next.x === 0 && cur.y + next.y === 0) return;
+        state.nextDir = next;
+      };
+
+      const collideSelf = (head) => {
+        for (let i = 0; i < state.snake.length; i++) {
+          if (sameCell(state.snake[i], head)) return true;
+        }
+        return false;
+      };
+
+      const step = () => {
+        if (state.paused || state.gameOver) return;
+
+        state.dir = { ...state.nextDir };
+        const head = state.snake[0];
+        const nextHead = { x: head.x + state.dir.x, y: head.y + state.dir.y };
+
+        const hitWall = nextHead.x < 0 || nextHead.y < 0 || nextHead.x >= grid || nextHead.y >= grid;
+        if (hitWall || collideSelf(nextHead)) {
+          state.gameOver = true;
+          setStatus("gameover");
+          return;
+        }
+
+        state.snake.unshift(nextHead);
+
+        if (sameCell(nextHead, state.food)) {
+          state.score += 1;
+          scoreEl.textContent = String(state.score);
+          const spd = speedMultiplier();
+          speedEl.innerHTML = `速度：<strong>${spd}x</strong>`;
+
+          if (state.score > state.best) {
+            state.best = state.score;
+            bestEl.textContent = String(state.best);
+            saveBest(state.best);
+          }
+          placeFood();
+        } else {
+          state.snake.pop();
+        }
+      };
+
+      const drawCell = (x, y, fill, inset = 1) => {
+        const px = x * tileSize;
+        const py = y * tileSize;
+        ctx.fillStyle = fill;
+        ctx.fillRect(px + inset, py + inset, tileSize - inset * 2, tileSize - inset * 2);
+      };
+
+      const drawGrid = () => {
+        ctx.strokeStyle = COLORS.border;
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        for (let i = 1; i < grid; i++) {
+          const p = i * tileSize + 0.5;
+          ctx.moveTo(p, 0);
+          ctx.lineTo(p, boardSize);
+          ctx.moveTo(0, p);
+          ctx.lineTo(boardSize, p);
+        }
+        ctx.stroke();
+      };
+
+      const draw = () => {
+        ctx.fillStyle = COLORS.bg;
+        ctx.fillRect(0, 0, boardSize, boardSize);
+
+        drawGrid();
+
+        ctx.shadowColor = COLORS.shadow;
+        ctx.shadowBlur = 10;
+        ctx.shadowOffsetY = 2;
+        drawCell(state.food.x, state.food.y, COLORS.food, 3);
+        ctx.shadowBlur = 0;
+        ctx.shadowOffsetY = 0;
+
+        for (let i = state.snake.length - 1; i >= 0; i--) {
+          const s = state.snake[i];
+          const isHead = i === 0;
+          drawCell(s.x, s.y, isHead ? COLORS.head : COLORS.snake, isHead ? 2 : 3);
+        }
+
+        if (state.paused || state.gameOver) {
+          ctx.fillStyle = "rgba(0,0,0,0.55)";
+          ctx.fillRect(0, 0, boardSize, boardSize);
+          ctx.fillStyle = COLORS.text;
+          ctx.textAlign = "center";
+          ctx.textBaseline = "middle";
+          ctx.font = "700 22px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial";
+          ctx.fillText(state.gameOver ? "游戏结束" : "已暂停", boardSize / 2, boardSize / 2 - 18);
+          ctx.font = "500 14px ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial";
+          ctx.fillText("按 Space 继续 / 按 R 重开", boardSize / 2, boardSize / 2 + 16);
+        }
+      };
+
+      const tick = (t) => {
+        if (state.lastStepAt === 0) state.lastStepAt = t;
+        const ms = stepMs();
+        if (t - state.lastStepAt >= ms) {
+          const steps = Math.min(4, Math.floor((t - state.lastStepAt) / ms));
+          for (let i = 0; i < steps; i++) step();
+          state.lastStepAt += steps * ms;
+          draw();
+        } else {
+          draw();
+        }
+        requestAnimationFrame(tick);
+      };
+
+      const togglePause = () => {
+        if (state.gameOver) return;
+        state.paused = !state.paused;
+        setStatus(state.paused ? "paused" : "running");
+        draw();
+      };
+
+      btnRestart.addEventListener("click", () => reset());
+      btnPause.addEventListener("click", () => togglePause());
+
+      window.addEventListener("keydown", (e) => {
+        const key = e.key.toLowerCase();
+        if (key === " " || key === "spacebar") {
+          e.preventDefault();
+          togglePause();
+          return;
+        }
+        if (key === "r") {
+          reset();
+          return;
+        }
+        if (key === "arrowup" || key === "w") {
+          e.preventDefault();
+          trySetDirection({ x: 0, y: -1 });
+          return;
+        }
+        if (key === "arrowdown" || key === "s") {
+          e.preventDefault();
+          trySetDirection({ x: 0, y: 1 });
+          return;
+        }
+        if (key === "arrowleft" || key === "a") {
+          e.preventDefault();
+          trySetDirection({ x: -1, y: 0 });
+          return;
+        }
+        if (key === "arrowright" || key === "d") {
+          e.preventDefault();
+          trySetDirection({ x: 1, y: 0 });
+          return;
+        }
+      });
+
+      reset();
+      requestAnimationFrame(tick);
+    </script>
+  </body>
+</html>
